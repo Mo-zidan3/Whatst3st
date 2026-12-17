@@ -142,3 +142,66 @@ Verification (all real exit codes, logs in /home/z/my-project/logs/):
 
 Everything Android-runtime here is "compiled, unverified on device".
 
+## Phase 3: APK pipeline (completed 2026-12-18 UTC)
+
+Toolchain added: gogio (`go install gioui.org/cmd/gogio@v0.10.3`, matching the
+pinned Gio since patches/gio.patch does not touch gogio), SDK build-tools
+35.0.0 (aapt2, d8, zipalign, apksigner via sdkmanager), apktool 2.11.1
+(direct release URL; the GitHub API was rate-limited), Temurin 21 JDK
+tarball (javac for gogio's Java glue; apt needs root we don't have).
+Keystore: /home/z/my-project/keys/whatst3t.jks (RSA 2048, alias wazzap,
+password in keys/signpass.txt; both outside the repo).
+
+Build (appid com.whatst3t.wazzap, version 0.1.0.1, minSdk 26, targetSdk 35,
+arm64, icon extracted from installer/wazzap.ico into cmd/wazzap/appicon.png):
+
+    gogio -target android -arch arm64 -minsdk 26 -targetsdk 35 \
+      -appid com.whatst3t.wazzap -version 0.1.0.1 \
+      -signkey keys/whatst3t.jks -signpass ... -o <raw>.apk ./cmd/wazzap
+    # demo variant: same + run argument "-demo" (gogio injects it via
+    # -X gioui.org/app.extraArgs=-demo; verified present in the demo .so
+    # and absent from the normal one)
+    sh android/scripts/post-build-apk.sh <raw>.apk <final>.apk
+
+Option A manifest patching (android/scripts/post-build-apk.sh +
+patch_manifest.py): apktool decode -> add POST_NOTIFICATIONS,
+FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC permissions and
+<service .WazzapService exported=false foregroundServiceType=dataSync>
+(idempotent) -> apktool build -> python zip rewrite that STOREs
+resources.arsc (targetSdk 30+ requirement) and keeps lib/*.so DEFLATED
+(APK stays ~19 MB instead of 56) -> zipalign -f -p 4096 -> apksigner
+sign+verify.
+
+Verification (aapt/apksigner on the final artifacts):
+- badging: package com.whatst3t.wazzap versionCode 1 versionName 0.1.0.1,
+  sdkVersion 26, targetSdkVersion 35, native-code arm64-v8a,
+  launchable org.gioui.GioActivity, label Wazzap.
+- permissions: INTERNET + the three added.
+- service present under <application>, exported=false.
+- resources.arsc Stored (1836 bytes), lib/arm64-v8a/libgio.so Deflated.
+- apksigner verify: Signer CN=Whatst3t, OU=Android Port, O=Whatst3t, C=EG,
+  SHA-256 20dc90a0bad3e98e0b5e9e7bc17dff705e9d53ea3ec0b9522064aaa16f09d7a8.
+
+Artifacts in /home/z/my-project/download/ (SHA-256 in logs/apk-sha256.txt):
+- wazzap.apk       19387665 bytes
+  142953319071fe769569a8529cc366f26536ec039fc7cd4d3c840efb6ce03fd3
+- wazzap-demo.apk  (same pipeline, -demo run argument)
+  b4b3fbe099cb7c4ac095bf85cf4e816e35abd3607df39e708866ddf5c38a1aa5
+
+Phase 3 host regression (no Go code changed since Phase 2's green run;
+run anyway per rules): go build, go vet, gofmt, notices -check,
+GOOS=windows build, and go test -count=1 -timeout 20m ./... all pass:
+28 ok, 0 FAIL.
+
+Disk notes (important for later phases):
+- /tmp/my-project (3.3 GB) is a root-owned snapshot the platform made at
+  the session handoff (21:13); as user z it cannot be deleted. Treat ~1.1 GB
+  as the real clean-cache free space ceiling.
+- The Temurin JDK (346 MB) was removed after the APK builds to fit the
+  test battery; Phase 6 re-downloads it before the Java glue work
+  (~190 MB, ~5 min).
+- The Go build cache is cleaned between heavy steps (below 1 GB rule).
+- The host battery peaks at ~1.4 GB of build cache; windows crossbuild
+  (~400 MB) is run separately after a cache clean.
+
+
