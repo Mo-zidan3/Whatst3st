@@ -127,8 +127,13 @@ static void wz_no_hardware(void) {
 	wz_gst_plugin_feature_list_free(all);
 }
 
-// wz_trim gives the C heap's free memory back to the system.
-static void wz_trim(void) { malloc_trim(0); }
+// wz_trim gives the C heap's free memory back to the system. Android's
+// bionic libc has no malloc_trim (the same guard as internal/memtrim).
+static void wz_trim(void) {
+#ifdef __GLIBC__
+	malloc_trim(0);
+#endif
+}
 
 #define WZ_SYM(lib, name) \
 	if (!(*(void **)&wz_##name = dlsym(lib, #name))) return "missing " #name;
