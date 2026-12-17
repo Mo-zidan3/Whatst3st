@@ -166,6 +166,10 @@ type UI struct {
 		// history is model.PrefHistorySync ("" until read), and recent
 		// the last number of days picked, for the "Recent messages" row.
 		history, recent string
+		// pair is the phone-number pairing form (loginpair.go).
+		pair pairState
+		// scroll is the narrow login page's list.
+		scroll widget.List
 	}
 
 	// accounts lists the linked accounts, from the host; nil when there

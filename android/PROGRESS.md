@@ -279,5 +279,51 @@ Verification:
 - Host regression: build, vet, gofmt, notices -check, windows build,
   android/arm64 build + go vet ./cmd/wazzap/... all pass.
 
+## Phase 5: backend wiring (completed 2026-12-18 UTC)
+
+- Data directory: cmd/wazzap's defaultDataDir split per platform
+  (datadir_android.go uses app.DataDir() - the app's private files
+  directory, read from the Activity's Context; it returns (string, error)
+  and panics only before main, while flag defaults are built inside main.
+  datadir_other.go keeps os.UserConfigDir). Session persistence follows:
+  accounts and wazzap.db live under it through the existing -data logic,
+  untouched.
+- Pairing-code login (internal/ui/loginpair.go): the login card's right
+  side is layoutCodePane - the QR code or, in its place, the phone-number
+  form ("Link with phone number instead" / "Scan the QR code instead").
+  The form takes an international number (tel keyboard hint), asks the
+  backend's model.PhonePairer (wa.Backend.PairPhone, blocking, on a
+  goroutine; result handed over under a mutex + window.Invalidate) and
+  shows the code big with the four steps for typing it in on the phone.
+  On a narrow window the login screen is a scrolling one-column page
+  (u.scrollList) - the card, with the QR beside the steps, doesn't fit;
+  the phone-number form stacks the button under the field. Desktop card
+  unchanged.
+- Lifecycle: the pinned Gio's events are already handled - ConfigEvent
+  (focus/maximize, host.go), DestroyEvent (windowEvent returns closed;
+  ui.Run ends, main returns), AndroidViewEvent (ui/window_android.go).
+  On Android an Activity destroy ends the process; the service (Phase 6)
+  will carry the connection on. Rotation does not recreate the Activity:
+  gogio's manifest declares the configChanges.
+- Self-update is inert on Android by construction: only version-tagged
+  builds update, and the APK builds pass no -X main.version. desktop
+  link registration is stubbed ErrUnsupported (Phase 2).
+- memprobe is a Windows/Linux benchmark tool; its build tag is now
+  (windows || linux) && !android with an android stub main, so
+  GOOS=android go build ./... stays green (its android link also crashed
+  lld with a bus error, an unrelated resource limit).
+
+Verification: TestPairLogin (phone-size frames, form opens, the mock's
+  PairPhone returns a code, the code state shows, no panic) passes;
+  internal/ui + internal/mock + cmd/... tests green; whole-module host
+  suite 28 ok, 0 FAIL; go build, go vet, gofmt, notices -check, windows
+  build, android/arm64 build + go vet ./... all pass.
+- Screenshots: phone-360x800-login-dark.png and -pair-dark.png added to
+  download/screens/; vision-verified - the pair form shows the field, the
+  Get code button, the WAZZ-DEMO code in a big box, the four steps and the
+  QR toggle, nothing clipped (the first pass clipped; the narrow login
+  was redesigned as a scrolling page after the vision check caught it).
+
+
 
 

@@ -213,11 +213,3 @@ func demoAccount(root, dir string) model.Backend {
 	n := filepath.Base(dir)
 	return mock.NewAccount("Demo account "+n, "+1 555 010"+n, "1555010"+n+"@s.whatsapp.net")
 }
-
-func defaultDataDir() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "wazzap-data"
-	}
-	return filepath.Join(dir, "WazzapClients")
-}

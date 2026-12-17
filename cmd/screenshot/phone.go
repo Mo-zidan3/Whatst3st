@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/chomosuke9/wazzapclients/internal/mock"
+	"github.com/chomosuke9/wazzapclients/internal/model"
 	"github.com/chomosuke9/wazzapclients/internal/ui"
 )
 
@@ -56,5 +57,32 @@ func phoneShots(out string, scale float32) error {
 		}
 	}
 	// Arabic, right-to-left text, and the composer's own hint beside it.
-	return shot("phone-360x800-arabic-dark.png", true, "arabic", 360, 800)
+	if err := shot("phone-360x800-arabic-dark.png", true, "arabic", 360, 800); err != nil {
+		return err
+	}
+	// The login screen at phone size: the QR code, and the phone-number
+	// pairing form a phone links with instead.
+	login := func(name string, pair bool) error {
+		u := ui.New(mock.New())
+		u.SetConn(model.ConnEvent{State: model.StateQR, QR: demoQR})
+		setScheme(u)
+		u.SetDark(true)
+		if pair {
+			u.PreviewPair()
+		}
+		img, err := render(u, 720, 1600, scale)
+		if err != nil {
+			return err
+		}
+		p := filepath.Join(out, name)
+		if err := writePNG(p, img); err != nil {
+			return err
+		}
+		fmt.Println("wrote", p)
+		return nil
+	}
+	if err := login("phone-360x800-login-dark.png", false); err != nil {
+		return err
+	}
+	return login("phone-360x800-pair-dark.png", true)
 }

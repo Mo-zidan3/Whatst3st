@@ -1,4 +1,4 @@
-//go:build windows || linux
+//go:build (windows || linux) && !android
 
 // Command memprobe measures the app's memory on Windows and Linux. It opens stored
 // chats offline (no network) or demo data, visits every chat and page like

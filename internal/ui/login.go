@@ -31,6 +31,7 @@ var historyChoices = []struct{ val, name string }{
 }
 
 func (u *UI) updateLogin(gtx C) {
+	u.updatePair(gtx)
 	if u.login.retry.Clicked(gtx) {
 		u.backend.Retry()
 	}
@@ -163,6 +164,41 @@ func (u *UI) layoutLogin(gtx C) D {
 	bg := p.Frame
 	dims := fill(gtx, bg)
 	gtx.Constraints.Min = gtx.Constraints.Max
+	if u.narrow(gtx) {
+		// A phone lays the login screen out as one scrolling column: the
+		// card, with the QR code beside the steps, doesn't fit its width.
+		return u.scrollList(gtx, &u.login.scroll, 1, func(gtx C, _ int) D {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X-gtx.Dp(28), gtx.Dp(440))
+			children := []layout.FlexChild{
+				layout.Rigid(layout.Spacer{Height: 26}.Layout),
+				layout.Rigid(u.label(26, "Log in to WazzapClients", p.Text, labelOpts{weight: font.Light}).Layout),
+				layout.Rigid(layout.Spacer{Height: 22}.Layout),
+				layout.Rigid(u.layoutCodePane),
+				layout.Rigid(layout.Spacer{Height: 22}.Layout),
+			}
+			// The QR code's steps don't apply to the phone-number form,
+			// which carries its own.
+			if !u.login.pair.open {
+				for i, s := range loginSteps {
+					i, s := i, s
+					children = append(children,
+						layout.Rigid(func(gtx C) D { return u.loginStep(gtx, i+1, s) }),
+						layout.Rigid(layout.Spacer{Height: 12}.Layout),
+					)
+				}
+				children = append(children,
+					layout.Rigid(layout.Spacer{Height: 14}.Layout),
+					layout.Rigid(u.layoutHistoryChoice),
+				)
+			}
+			if u.conn.State == model.StateError && u.conn.Err != "" {
+				children = append(children, layout.Rigid(
+					u.label(14, u.conn.Err, rgb(0xea0038), labelOpts{maxLines: 3}).Layout))
+			}
+			children = append(children, layout.Rigid(layout.Spacer{Height: 26}.Layout))
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, children...)
+		})
+	}
 
 	layout.Center.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X-gtx.Dp(64), gtx.Dp(1000))
@@ -186,32 +222,47 @@ func (u *UI) layoutLoginCard(gtx C) D {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 56, Right: 56, Top: 52, Bottom: 52}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D {
-				children := []layout.FlexChild{
-					layout.Rigid(u.label(28, "Log in to WazzapClients", p.Text, labelOpts{weight: font.Light, maxLines: 1}).Layout),
-					layout.Rigid(layout.Spacer{Height: 32}.Layout),
-				}
-				for i, s := range loginSteps {
-					i, s := i, s
-					children = append(children,
-						layout.Rigid(func(gtx C) D { return u.loginStep(gtx, i+1, s) }),
-						layout.Rigid(layout.Spacer{Height: 20}.Layout),
-					)
-				}
+		// The left column: the title, the QR code's steps, the history
+		// choice and the error, if any.
+		steps := func(gtx C) D {
+			children := []layout.FlexChild{
+				layout.Rigid(u.label(28, "Log in to WazzapClients", p.Text, labelOpts{weight: font.Light, maxLines: 1}).Layout),
+				layout.Rigid(layout.Spacer{Height: 32}.Layout),
+			}
+			for i, s := range loginSteps {
+				i, s := i, s
 				children = append(children,
-					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(u.layoutHistoryChoice),
+					layout.Rigid(func(gtx C) D { return u.loginStep(gtx, i+1, s) }),
 					layout.Rigid(layout.Spacer{Height: 20}.Layout),
 				)
-				if u.conn.State == model.StateError && u.conn.Err != "" {
-					children = append(children, layout.Rigid(
-						u.label(14, u.conn.Err, rgb(0xea0038), labelOpts{maxLines: 3}).Layout))
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-			}),
+			}
+			children = append(children,
+				layout.Rigid(layout.Spacer{Height: 8}.Layout),
+				layout.Rigid(u.layoutHistoryChoice),
+				layout.Rigid(layout.Spacer{Height: 20}.Layout),
+			)
+			if u.conn.State == model.StateError && u.conn.Err != "" {
+				children = append(children, layout.Rigid(
+					u.label(14, u.conn.Err, rgb(0xea0038), labelOpts{maxLines: 3}).Layout))
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+		}
+		// The right: the QR code, or the phone-number pairing form in its
+		// place, with the link that switches between them (loginpair.go).
+		code := u.layoutCodePane
+		// A phone lays the card out in one column: its own QR code can't be
+		// scanned by the same screen (mobile.go).
+		if u.narrow(gtx) {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(steps),
+				layout.Rigid(layout.Spacer{Height: 32}.Layout),
+				layout.Rigid(code),
+			)
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, steps),
 			layout.Rigid(layout.Spacer{Width: 48}.Layout),
-			layout.Rigid(u.layoutQR),
+			layout.Rigid(code),
 		)
 	})
 	call := m.Stop()
@@ -220,6 +271,21 @@ func (u *UI) layoutLoginCard(gtx C) D {
 	fillRRect(gtx, image.Rectangle{Max: dims.Size}, r, p.Panel)
 	call.Add(gtx.Ops)
 	return dims
+}
+
+// layoutCodePane is the login card's right side: the QR code or the
+// phone-number form in its place, and the link between them.
+func (u *UI) layoutCodePane(gtx C) D {
+	return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			if u.login.pair.open {
+				return u.layoutPairForm(gtx)
+			}
+			return u.layoutQR(gtx)
+		}),
+		layout.Rigid(layout.Spacer{Height: 10}.Layout),
+		layout.Rigid(u.layoutPairToggle),
+	)
 }
 
 func (u *UI) loginStep(gtx C, n int, txt string) D {
