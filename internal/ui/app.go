@@ -82,6 +82,11 @@ type UI struct {
 	deco      widget.Decorations
 	// winWidth is the window width in px, for panels sized relative to it.
 	winWidth int
+	// insets are the system bars' safe-area insets (nonzero on Android 15,
+	// whose edge-to-edge the app draws under; zero on the desktop).
+	insets app.Insets
+	// hold is the touch press on its way to a long-press (mobile.go).
+	hold touchHold
 
 	backend model.Backend
 	// memberColors are the colors of the names in each chat (sendercolor.go).
@@ -857,6 +862,14 @@ func (u *UI) layoutWindow(gtx C) D {
 	sz := gtx.Constraints.Max
 	u.winWidth = sz.X
 	fillRect(gtx, image.Rectangle{Max: sz}, u.pal.Frame)
+	if i := u.insets; i != (app.Insets{}) {
+		// Draw under the system bars, with the content inside the
+		// safe area (Android 15's edge-to-edge).
+		l, t, r, b := gtx.Dp(i.Left), gtx.Dp(i.Top), gtx.Dp(i.Right), gtx.Dp(i.Bottom)
+		sz = image.Pt(max(0, sz.X-l-r), max(0, sz.Y-t-b))
+		defer op.Offset(image.Pt(l, t)).Push(gtx.Ops).Pop()
+		gtx.Constraints = layout.Exact(sz)
+	}
 	tb := u.layoutTitleBar(gtx)
 	u.kb.top = tb.Size.Y
 	defer op.Offset(image.Pt(0, tb.Size.Y)).Push(gtx.Ops).Pop()
@@ -954,7 +967,7 @@ func (u *UI) layoutMain(gtx C) D {
 	defer clip.Rect(image.Rect(1, 1, pw, sz.Y)).Push(gtx.Ops).Pop()
 
 	gtx.Constraints = layout.Exact(image.Pt(pw, sz.Y))
-	return u.layoutSplit(gtx, image.Pt(pw, sz.Y), func(gtx C) D {
+	list := func(gtx C) D {
 		w := gtx.Constraints.Max.X
 		fillRect(gtx, image.Rect(0, 0, w, sz.Y), p.Panel)
 		t := pushFx(gtx, 1, moveBy(0, float32(gtx.Dp(10))*(1-pageV)))
@@ -962,9 +975,14 @@ func (u *UI) layoutMain(gtx C) D {
 		t.Pop()
 		u.veil(gtx, image.Rect(1, 1, w, sz.Y), p.Panel, pageV)
 		return d
-	}, func(gtx C) D {
+	}
+	right := func(gtx C) D {
 		return layout.Inset{Top: 1}.Layout(gtx, u.layoutRightPane)
-	})
+	}
+	if u.narrow(gtx) {
+		return u.layoutMobilePane(gtx, image.Pt(pw, sz.Y), list, right)
+	}
+	return u.layoutSplit(gtx, image.Pt(pw, sz.Y), list, right)
 }
 
 // layoutPageSidebar draws the list column of the selected page.
@@ -1119,6 +1137,16 @@ func (u *UI) update(gtx C) {
 	u.globalKeys(gtx)
 	for {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			u.escape()
+		}
+	}
+	// The system back button (Android) backs out like Esc does.
+	for {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameBack})
 		if !ok {
 			break
 		}

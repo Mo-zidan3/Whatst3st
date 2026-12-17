@@ -204,4 +204,80 @@ Disk notes (important for later phases):
 - The host battery peaks at ~1.4 GB of build cache; windows crossbuild
   (~400 MB) is run separately after a cache clean.
 
+## Phase 4: mobile UI (completed 2026-12-18 UTC)
+
+Implemented (internal/ui/mobile.go and small additive edits):
+
+- Single-pane navigation under 700 dp window width (singlePaneMaxW):
+  layoutMain calls layoutMobilePane instead of layoutSplit; the
+  conversation (with info panel, search, Message info over it) covers
+  the card, otherwise the list column does. The rail stays (it is the
+  page navigation; a bottom-tab rewrite was judged too invasive for v1).
+  Desktop layout unchanged above the threshold (u.narrow checks
+  u.winWidth, set every frame).
+- System back button: Gio's Android back arrives as key.NameBack
+  (app/os_android.go onBack), handled in update() like Esc: u.escape()
+  backs out of the topmost overlay, then the search, then the open chat
+  - which on a phone returns from the conversation to the list.
+- System insets/edge-to-edge: Gio delivers Android 15 insets via
+  FrameEvent.Insets (app.Insets); host.go stores them in u.insets and
+  layoutWindow draws the frame background full-bleed but offsets and
+  shrinks the content to the safe area.
+- Soft keyboard: gogio's manifest already sets
+  android:windowSoftInputMode=adjustResize (verified with aapt).
+- Long-press menus: pressArea (popup.go) arms a touchHold (mobile.go)
+  on a touch press; held 500 ms without moving past 10 dp it fires as a
+  right-click and opens the same menu, at the same spot, everywhere
+  right-click works today (chat rows, messages, channels, the send
+  button, emoji tones). The menu's scrim never saw the press, so the
+  touch's release can't click anything under it (verified); the row's
+  own click is cancelled by the scrim's occlusion. Mouse behavior is
+  unchanged (arming checks e.Source == pointer.Touch).
+- Touch targets: menu rows 42 -> 48 dp (u.menuRowH) and rail buttons
+  42 -> 48 dp (u.touchBtnSz) when narrow.
+
+Rendering aid:
+
+- cmd/screenshot -phone renders 360x800 and 412x915, light and dark,
+  list and conversation, plus an Arabic chat (phone.go).
+- internal/mock arabic.go adds an Arabic demo chat behind
+  WAZZAP_DEMO_ARABIC=1 (off by default; the tests' demo data is
+  unchanged).
+- internal/ui/fonts.go LoadArabicFont loads a font with Arabic glyphs
+  for headless machines that have none (Noto Naskh Arabic, OFL, in
+  internal/ui/testdata; not bundled in the app - a phone's system fonts
+  have Arabic).
+
+Headless rendering on this GPU-less sandbox: llvmpipe software GL via
+GLVND EGL. Needed libegl-mesa0 + libgles2 (GLVND) debs extracted into
+tools/hostdeps, then EGL_PLATFORM=surfaceless,
+LIBGL_ALWAYS_SOFTWARE=1 and
+__EGL_VENDOR_LIBRARY_DIRS=hostdeps/usr/share/glvnd/egl_vendor.d.
+
+Verification:
+
+- Unit tests (internal/ui/mobile_test.go, all passing):
+  TestSinglePane (taps a chat at 360x800 -> rightPaneOpen; key.NameBack
+  -> back to the list; 1100dp stays two-column), TestLongPress (touch
+  press -> 600 ms -> menu opens, the chat is NOT opened, the release
+  neither clicks nor closes the menu), TestMobileInsets (insets 30/20/4/4
+  at 412x915 with a conversation, no panic, conversation stays open).
+- Full suites: internal/ui + internal/mock go test green; whole-module
+  go test -count=1 -timeout 20m ./... -> 28 ok, 0 FAIL.
+- Screenshots: 9 PNGs in download/screens/ (360x800, 412x915; light,
+  dark; list, chat, arabic) rendered at scale 2; pixel-stat checked
+  (no blanks) and vision-checked:
+  - list: rail + chat list, single pane, no glitches.
+  - conversation: fills the width beside the rail, header (name
+    truncated at this width), doodle wallpaper, bubbles, composer -
+    all intact.
+  - Arabic: real connected script, correct bidi word order, layout
+    intact. ONE REAL ISSUE FOUND: paragraphs are left-anchored and long
+    RTL lines clip at bubbles' left edge - RTL paragraph anchoring in
+    label/styledtext needs work; recorded as a KNOWN_LIMITATION and an
+    owner-test item (matches the pre-approved IME/Arabic-RTL risk).
+- Host regression: build, vet, gofmt, notices -check, windows build,
+  android/arm64 build + go vet ./cmd/wazzap/... all pass.
+
+
 

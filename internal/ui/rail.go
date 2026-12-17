@@ -114,7 +114,7 @@ func (u *UI) layoutRail(gtx C) D {
 
 func (u *UI) railButton(gtx C, c *widget.Clickable, active bool, glyph func(gtx C, col color.NRGBA) D, badge int, dot bool) D {
 	p := u.pal
-	sz := gtx.Dp(42)
+	sz := u.touchBtnSz(gtx, 42)
 	d := clickable(gtx, c, func(gtx C) D {
 		u.railCircle(gtx, c, sz)
 		col := p.Icon

@@ -758,6 +758,7 @@ func (h *host) windowEvent(e event.Event) (closed bool, err error) {
 		}
 	case app.FrameEvent:
 		h.pxPerDp = e.Metric.PxPerDp
+		u.insets = e.Insets
 		gtx := app.NewContext(&h.ops, e)
 		gtx.Now = h.clock.next(gtx.Now)
 		u.Layout(gtx)

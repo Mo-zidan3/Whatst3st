@@ -82,18 +82,42 @@ func (u *UI) rightClick(gtx C, key string, sz image.Point) bool {
 
 // pressArea is rightClick on area that also reports where the right click
 // was, and a double left-click.
+//
+// A touch press held half a second without moving is a long-press, and
+// opens the menu a right click does: while the long-press has fired, the
+// handler is drawn without PassOp, so the press's release can't click
+// anything underneath it (mobile.go's touchHold).
 func (u *UI) pressArea(gtx C, key string, area image.Rectangle) (right bool, rightAt image.Point, double bool) {
-	tag := u.btn("rc:" + key) // only its address is used, as an event tag
+	tag := u.btn("rc:" + key)
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
+		ev, ok := gtx.Event(pointer.Filter{Target: tag,
+			Kinds: pointer.Press | pointer.Release | pointer.Cancel | pointer.Drag})
 		if !ok {
 			break
 		}
 		e, ok := ev.(pointer.Event)
 		switch {
 		case !ok:
+		case e.Kind == pointer.Release || e.Kind == pointer.Cancel:
+			// The gesture is over for this handler: a fired long-press is
+			// done with (its menu stays open; the scrim, which never saw
+			// the press, can't be clicked by the touch's release).
+			if u.hold.key == key {
+				u.hold = touchHold{}
+			}
+		case e.Kind == pointer.Drag:
+			// A touch that moved isn't a long-press anymore.
+			if u.hold.key == key && !u.hold.fired {
+				d := gtx.Dp(10)
+				if p := e.Position.Round(); p.X-u.hold.pos.X > d || u.hold.pos.X-p.X > d ||
+					p.Y-u.hold.pos.Y > d || u.hold.pos.Y-p.Y > d {
+					u.hold = touchHold{}
+				}
+			}
 		case e.Buttons.Contain(pointer.ButtonSecondary):
-			right, rightAt = true, e.Position.Round()
+			if e.Kind == pointer.Press {
+				right, rightAt = true, e.Position.Round()
+			}
 		case e.Buttons.Contain(pointer.ButtonPrimary):
 			if u.lastPress.key == key && e.Time-u.lastPress.at < 400*time.Millisecond {
 				double = true
@@ -101,7 +125,19 @@ func (u *UI) pressArea(gtx C, key string, area image.Rectangle) (right bool, rig
 			} else {
 				u.lastPress.key, u.lastPress.at = key, e.Time
 			}
+			if e.Kind == pointer.Press && e.Source == pointer.Touch {
+				u.hold = touchHold{key: key, pos: e.Position.Round(),
+					deadline: gtx.Now.Add(holdDur)}
+				gtx.Execute(op.InvalidateCmd{At: u.hold.deadline})
+			}
 		}
+	}
+	// The long-press fires once its time is up, on a frame asked for when
+	// the touch went down. While it has fired, holdShield (Layout) takes
+	// the pointer alone until the touch is let go.
+	if h := &u.hold; h.key == key && !h.fired && !gtx.Now.Before(h.deadline) {
+		h.fired = true
+		right, rightAt = true, h.pos
 	}
 	defer clip.Rect(area).Push(gtx.Ops).Pop()
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
@@ -185,6 +221,7 @@ type ctxMenu struct {
 func (m *ctxMenu) isOpen() bool { return m.kind != ctxNone && !m.closing }
 
 func (u *UI) openChatMenu(c *model.Chat) {
+
 	u.ctx = ctxMenu{kind: ctxChat, chatID: c.ID, at: u.mouse, all: u.backend.Lists()}
 }
 

@@ -131,7 +131,7 @@ func (u *UI) layoutMenu(gtx C) {
 	}
 	switchY := -1 // the Switch account row's top, below the menu's padding
 	if len(u.accounts) > 0 {
-		switchY = (len(items)-1)*gtx.Dp(menuRowH) + gtx.Dp(menuDividerH)
+		switchY = (len(items)-1)*u.menuRowH(gtx) + gtx.Dp(menuDividerH)
 		items = append(items, menuEntry{click: &m.switchAcct, label: "Switch account", ic: icSwitchAccount, more: true})
 	}
 	items = append(items, menuEntry{click: &m.logout, label: "Log out", ic: icLogout})
@@ -162,7 +162,7 @@ func (u *UI) layoutMenu(gtx C) {
 					}
 					bg := mix(p.Menu, p.MenuHover, h)
 					return background(gtx, bg, 8, func(gtx C) D {
-						return vcenter(gtx, gtx.Dp(menuRowH), func(gtx C) D {
+						return vcenter(gtx, u.menuRowH(gtx), func(gtx C) D {
 							return layout.Inset{Left: 12, Right: 8}.Layout(gtx, func(gtx C) D {
 								children := []layout.FlexChild{
 									layout.Rigid(iconW(it.ic, 20, p.Icon)),

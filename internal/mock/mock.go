@@ -109,6 +109,9 @@ func New() *Backend {
 		b.msgs[d.ID] = d.Messages
 	}
 	now := b.now()
+	if wantArabicDemo() {
+		b.addArabicChat()
+	}
 	b.extras = demoExtras(func(d, h, m int) time.Time {
 		y, mo, dd := now.AddDate(0, 0, -d).Date()
 		return time.Date(y, mo, dd, h, m, 0, 0, now.Location())

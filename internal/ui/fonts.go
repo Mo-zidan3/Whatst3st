@@ -50,6 +50,10 @@ var (
 
 	emojiLoad  sync.Mutex
 	emojiFonts atomic.Pointer[emojiFontSet] // nil until LoadEmojiFont
+
+	// arabicFonts is set by LoadArabicFont (mobile rendering: the build
+	// machine may have no font with Arabic glyphs).
+	arabicFonts atomic.Pointer[[]font.FontFace]
 )
 
 // emojiFontSet is the loaded Noto Color Emoji: the faces the shapers use,
@@ -74,10 +78,34 @@ func bundledFonts() []font.FontFace {
 		}
 	})
 	out := textFonts[:len(textFonts):len(textFonts)]
+	if a := arabicFonts.Load(); a != nil {
+		out = append(out, *a...)
+	}
 	if e := emojiFonts.Load(); e != nil {
 		out = append(out, e.faces...)
 	}
 	return out[:len(out):len(out)]
+}
+
+// LoadArabicFont loads a font with Arabic glyphs (Noto Naskh Arabic, which
+// the app doesn't bundle: a phone's system has Arabic fonts of its own)
+// from the file at path. The headless renderer's and the tests' build
+// machines may have none, without which Arabic text draws as boxes. Only
+// the first load counts; shapers made after it use the font.
+func LoadArabicFont(path string) error {
+	if arabicFonts.Load() != nil {
+		return nil
+	}
+	data, err := mapfile.Map(path)
+	if err != nil {
+		return err
+	}
+	faces := parseInPlace(data)
+	if len(faces) == 0 {
+		return fmt.Errorf("%s: not a font", path)
+	}
+	arabicFonts.Store(&faces)
+	return nil
 }
 
 // LoadEmojiFont loads Noto Color Emoji, the 2D emoji font, from the file
