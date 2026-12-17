@@ -1,0 +1,39 @@
+#!/bin/sh
+# Downloads the -dev debs whose headers/pkg-config files Gio's Linux backends
+# need, and extracts them into a local sysroot (no root needed):
+#   ${WAZZAP_TOOLS:-/home/z/my-project/tools}/hostdeps
+# Then point PKG_CONFIG_PATH and CGO_CFLAGS/CGO_LDFLAGS at it via
+# android/scripts/env.sh. Versions match the installed runtime libs (trixie).
+# Needed only on the host (linux) regression builds; Android builds use the
+# NDK sysroot.
+set -eu
+: "${WAZZAP_TOOLS:=/home/z/my-project/tools}"
+OUT="$WAZZAP_TOOLS/hostdeps"
+DL="$WAZZAP_TOOLS/hostdeps-debs"
+mkdir -p "$OUT" "$DL"
+cd "$DL"
+
+# package version pinned to what is installed right now
+grab() { # grab <deb-url> <file>
+  if [ ! -f "$2" ]; then
+    echo "downloading $2"
+    curl -sSL -o "$2" "$1"
+  fi
+  dpkg-deb -x "$2" "$OUT"
+}
+
+# trixie main, matching installed runtime versions
+DEB=http://deb.debian.org/debian/pool/main
+
+grab "$DEB/w/wayland/libwayland-dev_1.23.1-3_amd64.deb" libwayland-dev.deb
+grab "$DEB/libe/libegl/libegl-dev_1.7.0-1+b2_amd64.deb" libegl-dev.deb
+grab "$DEB/libx/libxkbcommon/libxkbcommon-dev_1.7.2-1_amd64.deb" libxkbcommon-dev.deb
+grab "$DEB/x/xcb/libxcb1-dev_1.17.0-2+b1_amd64.deb" libxcb1-dev.deb
+grab "$DEB/x/xcb/libxcb-shm-dev_1.17.0-2+b1_amd64.deb" libxcb-shm-dev.deb
+# libxkbcommon-x11 is built from the libxkbcommon source package:
+grab "$DEB/libx/libxkbcommon/libxkbcommon-x11-dev_1.7.2-1_amd64.deb" libxkbcommon-x11-dev.deb
+grab "$DEB/libx/libxcursor/libxcursor-dev_1.2.3-1+b3_amd64.deb" libxcursor-dev.deb
+grab "$DEB/libx/libxfixes/libxfixes-dev_1.6.0-2_amd64.deb" libxfixes-dev.deb
+
+echo "== extracted into $OUT =="
+ls "$OUT/usr/lib/x86_64-linux-gnu/pkgconfig/" | grep -E 'egl|wayland|xkb|xcursor|xfixes' || true
