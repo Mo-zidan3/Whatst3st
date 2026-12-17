@@ -85,3 +85,60 @@ completed step. A copy lives in the repo at `android/PROGRESS.md`.
    with an ephemeral credential helper; never stored in any file or config.
 4. This file + android/scripts/{env.sh,hostdeps.sh,device-run.sh} committed for
    survivability (repo copies parameterized; sandbox masters keep absolute paths).
+
+## Phase 2: build tags and stubs (completed 2026-12-18 UTC)
+
+Goal: `GOOS=android GOARCH=arm64 CGO_ENABLED=1 go build ./...` and
+`go vet ./cmd/wazzap/...` pass for the whole module, with desktop-only
+subsystems cleanly stubbed for Android (ErrUnsupported-style, never panic).
+
+Commands run and real results:
+
+- Found and fixed a build-environment bug first: env.sh's host CGO_LDFLAGS
+  (x86_64 -L dirs) leaked into android links and made NDK lld fail with
+  "ld.lld: error: --fix-cortex-a53-843419 is only supported on AArch64
+  targets" (reproduced on a minimal cgo program: with the flags it fails,
+  without them it links). env.sh restructured: plain = Go + Android only;
+  `env.sh host` = host sysroot flags. Repo copy updated to match.
+- Tag edits (scripts/tag-edits.py, exact-match replacements, verified by
+  grep):
+  - narrowed with `&& !android`: internal/desktop/{desktop,tray,devices,
+    drop,idle}_linux.go (+ 2 _test.go), notify/notify_linux.go,
+    video/video_linux.go (+ test), desktop/theme_other.go,
+    filepick/{portal.go,portal_test.go,filepick_other.go},
+    osclip/osclip_other.go, camera/camera_other.go,
+    record/record_unix.go (`(linux && !android) || freebsd || openbsd || netbsd`).
+  - widened with `|| android`: desktop/{desktop,devices,idle}_other.go,
+    desktop/drop_other.go, notify/notify_other.go, record/record_other.go,
+    video/video_other.go (`!windows && (!(linux && cgo) || android)`).
+- New android stubs: internal/ui/window_android.go (app.AndroidViewEvent,
+  returns its View handle), desktop/theme_android.go (systemDark: no
+  preference yet), filepick/filepick_android.go (open -> ErrUnsupported,
+  SAF comes in Phase 7), osclip/osclip_android.go (nil/false/ErrUnsupported
+  until Phase 7), camera/camera_android.go (launch -> ErrUnsupported).
+- Left working on android as-is (verified valid, not desktop glue):
+  memtrim_linux.go (malloc_trim already __GLIBC__-guarded; /proc reads are
+  valid on Android), mapfile/offheap/translate mem (mmap syscalls, work on
+  bionic), cmd/wazzap/term_linux.go (headless only), cmd/memprobe (dev tool).
+- transcribe needs no stub: engineFile() looks up engines[GOOS/GOARCH],
+  has no android entry, so Supported() is false and the UI gates on it
+  (host.go:111) - transcription stays cleanly off with zero downloads.
+- Sticker anim/sound and record: exec.LookPath("ffmpeg")/parec gating
+  returns clean errors (ErrNoFFmpeg / ErrUnsupported via the widened
+  record_other.go with supported=false).
+
+Verification (all real exit codes, logs in /home/z/my-project/logs/):
+
+- android: `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=$ANDROID_CC go
+  build ./...` -> exit 0; `go vet ./cmd/wazzap/...` -> exit 0.
+- host linux: `go build ./...` -> exit 0; `go vet ./...` -> exit 0;
+  `gofmt -l cmd internal` -> clean (note: upstream's window_linux.go
+  shipped with spaces; now tabbed); `go run ./cmd/notices -check` -> exit 0.
+- windows: `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` -> 0.
+- full suite: `go test -count=1 -timeout 20m ./...` -> TEST_EXIT=0,
+  28 ok, 0 FAIL (baseline preserved).
+- Disk: went to 307M mid-phase (build cache); cleaned with go clean -cache,
+  currently ~0.9G free; rule: clean below 1G before big builds.
+
+Everything Android-runtime here is "compiled, unverified on device".
+

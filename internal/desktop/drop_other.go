@@ -1,4 +1,4 @@
-//go:build (!windows && !linux) || (windows && !(amd64 || arm64))
+//go:build (!windows && !linux) || (windows && !(amd64 || arm64)) || android
 
 package desktop
 

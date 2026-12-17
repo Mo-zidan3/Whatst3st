@@ -1,4 +1,4 @@
-//go:build !windows && !linux && !freebsd && !openbsd && !netbsd
+//go:build (!windows && !linux && !freebsd && !openbsd && !netbsd) || android
 
 package record
 
