@@ -79,7 +79,7 @@ func (l hookLabel) Layout(gtx C, lt *text.Shaper, font font.Font, size unit.Sp, 
 		WrapPolicy:      l.WrapPolicy,
 		MaxWidth:        cs.Max.X,
 		MinWidth:        cs.Min.X,
-		Locale:          gtx.Locale,
+		Locale:          textLocale(gtx.Locale, txt),
 		LineHeight:      lineHeight,
 		LineHeightScale: l.LineHeightScale,
 	}, txt)

@@ -455,3 +455,26 @@ Activity's onActivityResult isn't ours — Gio's os_android.go may not
 forward it; if picks never answer, the SAF dialog needs a Java-side
 Activity of its own), the clipboard's event loop round trip, and
 MediaRecorder's OGG on a real API 29+ device.
+
+## Arabic/RTL fix (completed 2026-12-18 UTC)
+
+The Phase 4 vision check had found Arabic paragraphs left-anchored with
+long RTL lines clipping at bubbles' left edges: the shaper anchors a
+line by the Locale's direction (gtx.Locale.Direction, LTR by default),
+and an Arabic paragraph shaped LTR anchors left. internal/ui/rtl.go
+(textLocale/rtlDominant: first strong rune) now shapes a
+right-to-left-dominant text with an RTL Locale at the app's four
+shaping sites — internal/ui/label.go (every u.label: bubbles, chat list
+rows), internal/ui/styledtext/styledtext.go (rich message text),
+internal/ui/composertext.go and readmore.go keep the plain Locale (the
+composer is an editor; its hint is drawn by label.go's path already).
+Lines anchor right, no left-edge clipping.
+
+Verified: cmd/screenshot -phone renders 11 PNGs at 360x800/412x915
+light/dark incl. phone-360x800-arabic-dark.png, all non-blank; the
+whole-module host build/vet/notices/windows and android/arm64
+build+vet pass; internal/ui tests pass (30.7s). NOTE for device tests:
+the headless renderer's llvmpipe now needs libEGL_mesa + GLES2 in the
+hostdeps sysroot (added to the sysroot this session; hostdeps.sh
+regenerating on a fresh sandbox must re-extract them — libegl-mesa0
+and libgles2 debs).

@@ -4,6 +4,9 @@
 package styledtext
 
 import (
+	"gioui.org/io/system"
+	"unicode"
+
 	"image"
 	"image/color"
 	"unicode/utf8"
@@ -136,7 +139,7 @@ func (t TextStyle) iterateSpan(gtx layout.Context, maxWidth int, span SpanStyle,
 		MaxLines:        maxLines,
 		MaxWidth:        maxWidth,
 		Truncator:       "\u200b", // Unicode zero-width space.
-		Locale:          gtx.Locale,
+		Locale:          spanLocale(gtx.Locale, span.Content),
 		WrapPolicy:      policy,
 		LineHeight:      lineHeight,
 		LineHeightScale: t.LineHeightScale,
@@ -413,4 +416,31 @@ func byteOffset(s string, n int) int {
 		i += sz
 	}
 	return i
+}
+
+// spanLocale returns the locale to shape txt with: l, with its
+// direction flipped to RTL when txt reads right-to-left (see internal/ui/
+// rtl.go, which the bubbles' labels use; the same anchoring applies to
+// the rich text of a message's spans).
+func spanLocale(l system.Locale, txt string) system.Locale {
+	if rtlDominant(txt) {
+		l.Direction = system.RTL
+	}
+	return l
+}
+
+// rtlDominant reports whether txt's first strong rune is right-to-left.
+func rtlDominant(txt string) bool {
+	for _, r := range txt {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			switch {
+			case r >= 0x0590 && r <= 0x05FF, r >= 0x0600 && r <= 0x06FF,
+				r >= 0x0700 && r <= 0x07BF, r >= 0xFB1D && r <= 0xFDFF,
+				r >= 0xFE70 && r <= 0xFEFF:
+				return true
+			}
+			return false
+		}
+	}
+	return false
 }
