@@ -478,3 +478,26 @@ the headless renderer's llvmpipe now needs libEGL_mesa + GLES2 in the
 hostdeps sysroot (added to the sysroot this session; hostdeps.sh
 regenerating on a fresh sandbox must re-extract them — libegl-mesa0
 and libgles2 debs).
+
+## Phase 8: docs, APKs, test binaries (completed 2026-12-18 UTC)
+
+- android/{README.md,TESTING_ON_DEVICE.md,KNOWN_LIMITATIONS.md} written
+  (full build-from-scratch recipe, the owner's device checklist, every
+  stub/disabled/unverified item).
+- APKs rebuilt with the Phase 7 jar + RTL fix (gogio + Option A manifest
+  patch + apksigner; badging: com.whatst3t.wazzap 0.1.0.1, minSdk 26,
+  targetSdk 35, arm64-v8a, launchable GioActivity; signer CN=Whatst3t):
+  wazzap.apk 37bffa7ebaaed4905f6597a52e83ec73b0ab1d315998a56a85f4439d5066f1be
+  wazzap-demo.apk 374dc1e8c90241818a56c87faefebe13de16e37a39dcde1dab9d4944a5bb3658
+- android-test-binaries rebuilt at HEAD (3c7789a): wa/model/command/
+  auto/sqlstore .test, all NDK arm64, OK.
+- Notices: Noto Naskh Arabic covered (check passes).
+
+Definition of done: host build/vet/gofmt/notices/windows + full test
+suite (28 ok / 0 FAIL, rebuilt-sandbox baseline), android/arm64
+full-module build + vet ./cmd/wazzap/..., signed APKs verified with
+aapt/apksigner, mobile UI screenshot-verified (11 PNGs incl. Arabic),
+pairing login/service/notifications/file picking/voice notes at compile
+level with honest statuses, all commits pushed to android-port.
+
+Everything Android-runtime remains compiled, unverified on device.
