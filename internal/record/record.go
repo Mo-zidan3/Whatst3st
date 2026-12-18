@@ -64,11 +64,18 @@ func Check() error {
 	if !supported {
 		return ErrUnsupported
 	}
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		return ErrNoFFmpeg
+	if needFFmpeg() {
+		if _, err := exec.LookPath("ffmpeg"); err != nil {
+			return ErrNoFFmpeg
+		}
 	}
 	return nil
 }
+
+// needFFmpeg reports whether encoding the recording needs the system's
+// ffmpeg: the desktop's WAV captures do; Android's MediaRecorder writes
+// the OGG Opus file itself.
+func needFFmpeg() bool { return !oggNative() }
 
 // Session is a voice message being recorded. Its methods are safe to call
 // from any goroutine, but Finish and Discard end it.
@@ -96,6 +103,16 @@ func Start(notify func()) (*Session, error) {
 	dir := filepath.Join(os.TempDir(), "WazzapClients")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
+	}
+	if oggNative() {
+		// Android: the MediaRecorder writes the OGG itself (Start's
+		// openMic makes the file); the WAV bookkeeping below never runs.
+		s := &Session{notify: notify, paused: true}
+		if err := s.Resume(); err != nil {
+			s.Discard()
+			return nil, err
+		}
+		return s, nil
 	}
 	f, err := os.CreateTemp(dir, "voice-*.wav")
 	if err != nil {
@@ -129,10 +146,16 @@ func Sample(elapsed time.Duration, paused bool) *Session {
 func (s *Session) Resume() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.paused || s.path == "" {
+	if !s.paused {
 		return nil
 	}
-	if s.f == nil {
+	if oggNative() {
+		// Android: openMic makes the OGG file the MediaRecorder writes;
+		// there is no WAV to open.
+	} else if s.path == "" {
+		return nil
+	}
+	if s.f == nil && !oggNative() {
 		f, err := os.OpenFile(s.path, os.O_RDWR, 0)
 		if err != nil {
 			return err
@@ -150,9 +173,11 @@ func (s *Session) Resume() error {
 	if Demo {
 		src = startDemo(s.write)
 	} else {
+		setRecording(s) // the android openMic reads the session it records for
 		src, err = openMic(Rate, s.write, s.fail)
 	}
 	if err != nil {
+		setRecording(nil)
 		return err
 	}
 	s.src, s.paused, s.err = src, false, nil
@@ -297,6 +322,10 @@ func (s *Session) Finish() (path string, secs int, wave []byte, err error) {
 		return "", secs, wave, errors.New("nothing was recorded")
 	}
 	out := strings.TrimSuffix(s.path, ".wav") + ".ogg"
+	if !needFFmpeg() {
+		// Android: the recorder already wrote the OGG (record_android).
+		return s.path, secs, wave, nil
+	}
 	if err := encode(s.path, out); err != nil {
 		if !Demo {
 			s.Discard()

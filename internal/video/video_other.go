@@ -1,4 +1,4 @@
-//go:build !windows && (!(linux && cgo) || android)
+//go:build !windows && !linux && !android
 
 package video
 

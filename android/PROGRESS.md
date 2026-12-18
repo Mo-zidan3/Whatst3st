@@ -394,3 +394,64 @@ All Android-runtime behaviour here is compiled, unverified on device.
 
 
 
+
+## Phase 7: platform layers (completed 2026-12-18 UTC)
+
+Java side (internal/androidjni/java/WazzapPlatform.java, in
+android-bridge.jar): SAF file picking (ACTION_OPEN_DOCUMENT, filters
+mapped to MIME types, picked documents copied into the cache dir, answers
+through Wazzap.goResult), clipboard reads (ClipboardManager: text flag +
+content-URI files; picture as PNG in the cache dir), open-link/open-file
+intents (ACTION_VIEW; file MIME by extension), FLAG_SECURE
+screen-capture blocking on the Activity's window, voice-note playback
+(MediaPlayer, one at a time, volume/rate/seek before the play, end
+reported as an event), and MediaRecorder voice capture (OGG Opus, API
+29+; amplitude polling for the waveform; stop returns the length).
+
+Go side:
+- internal/androidjni: the platform class's method IDs, a goResult0 JNI
+  export, and SubscribePlatform — the platform events (pick/clip/play/
+  record) fan out to the packages that asked for them, so the bridge's
+  own SetHandler (notify) and the platform subscribers coexist.
+- internal/filepick: open blocks on a slot that the EventPick fills
+  (DeliverPick); SAF's Activity result answers through the app's event
+  loop. One pick at a time.
+- internal/osclip: clipboard reads subscribe to EventClip; picture
+  reads decode the PNG the Java side wrote. writeImage stays
+  ErrUnsupported (needs a content provider of ours — documented).
+- internal/ui/open_android.go: openURL/openTarget through ACTION_VIEW
+  intents; open.go's desktop paths tagged !android. internal/wa:
+  openFileOS split per OS; Android opens files with an intent.
+- internal/desktop/capture_android.go: BlockCapture flags the Activity's
+  window (FLAG_SECURE) — viewonce.go's blockCapture flows through it
+  with the window's Android View as its handle.
+- internal/video: an audio-only backend (MediaPlayer through the
+  bridge): voice notes and sounds play; video files stay
+  ErrUnsupported -> the UI opens them with the system's player (an
+  ACTION_VIEW intent). Play ends land as EventPlay through
+  SubscribePlatform. Seek mid-sound and SetRate mid-play are v1
+  limitations (documented).
+- internal/record: MediaRecorder capture. The Session records into an
+  OGG file the bridge's recorder writes (oggNative()); ffmpeg never
+  runs on Android — Check no longer demands it there, Finish returns
+  the recorder's file as the message. Loudness levels come from
+  RecordAmplitude polling (50 ms). Below API 29 Check returns
+  ErrUnsupported cleanly. openMic keeps the desktop shape (record.go
+  branches on oggNative for Start/Resume/Finish, both paths tested on
+  the host).
+- cmd/wazzap: startKeepAlive also calls video.Init() (the platform
+  event router) — the headless demo path keeps working (tested).
+
+Host regression after the phase: go build ./... OK, go vet ./... OK,
+gofmt clean, notices -check OK (Noto Naskh Arabic added to the bundled
+list — the Arabic test font from Phase 4), GOOS=windows build OK,
+android/arm64 full-module build OK + go vet ./cmd/wazzap/... OK,
+affected-package tests (ui, record, video, wa, filepick, desktop) all
+ok. The whole-module suite runs at the end of the phase battery.
+
+All Android-runtime behaviour is compiled, unverified on device. The
+safest points to watch on the device: SAF result codes (gioui's
+Activity's onActivityResult isn't ours — Gio's os_android.go may not
+forward it; if picks never answer, the SAF dialog needs a Java-side
+Activity of its own), the clipboard's event loop round trip, and
+MediaRecorder's OGG on a real API 29+ device.

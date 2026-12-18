@@ -31,8 +31,12 @@ public class Wazzap {
 
     private static int seq = 1; // makes each chat's PendingIntents distinct
 
+    /** The Go side's platform callback (internal/androidjni). */
+    private static native void goResult0(int event, int seq, String text);
+
     /** Starts the foreground service that keeps the app's connection. */
     public static void startService(Context ctx) {
+        setContext(ctx);
         Intent i = new Intent(ctx, WazzapService.class);
         if (Build.VERSION.SDK_INT >= 26) {
             ctx.startForegroundService(i);
@@ -130,6 +134,26 @@ public class Wazzap {
         } catch (RuntimeException e) {
             // The setting isn't on this device: nothing to ask.
         }
+    }
+
+    /** The app's context, kept from the first call that has one. */
+    static android.content.Context appContext() {
+        return ctx0;
+    }
+
+    static volatile android.content.Context ctx0;
+
+    /** Sets the app's context for the platform layer (WazzapPlatform's
+     * reads run before the bridge's own calls set it). */
+    public static void setContext(android.content.Context c) {
+        if (c != null) {
+            ctx0 = c;
+        }
+    }
+
+    /** A platform callback (WazzapPlatform's answers), into the Go side. */
+    public static void goResult(int event, int seq, String text) {
+        goResult0(event, seq, text);
     }
 
     /** Reads a RemoteInput's reply text out of an action's intent. */

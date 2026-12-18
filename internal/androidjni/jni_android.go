@@ -12,48 +12,7 @@ package androidjni
 
 /*
 #cgo LDFLAGS: -landroid
-
-#include <stdlib.h>
-#include <jni.h>
-
-// The NDK types GetEnv's parameter JNIEnv** and the classic cast from
-// void** warns; it is the documented usage.
-#pragma clang diagnostic ignored "-Wincompatible-pointer-types"
-
-static jint getEnv(JavaVM *vm, JNIEnv **env) {
-	return (*vm)->GetEnv(vm, (void **)env, JNI_VERSION_1_6);
-}
-static jint attachThread(JavaVM *vm, JNIEnv **env) {
-	JavaVMAttachArgs args;
-	args.version = JNI_VERSION_1_6;
-	args.name = NULL;
-	args.group = NULL;
-	return (*vm)->AttachCurrentThread(vm, (void **)env, &args);
-}
-static jint detachThread(JavaVM *vm) {
-	return (*vm)->DetachCurrentThread(vm);
-}
-static void callStaticVoidA(JNIEnv *env, jclass c, jmethodID m, const jvalue *args) {
-	(*env)->CallStaticVoidMethodA(env, c, m, args);
-}
-static jobject callObjectA(JNIEnv *env, jobject o, jmethodID m, const jvalue *args) {
-	return (*env)->CallObjectMethodA(env, o, m, args);
-}
-static jmethodID getMethodID(JNIEnv *env, jclass c, const char *n, const char *s) {
-	return (*env)->GetMethodID(env, c, n, s);
-}
-static jmethodID getStaticMethodID(JNIEnv *env, jclass c, const char *n, const char *s) {
-	return (*env)->GetStaticMethodID(env, c, n, s);
-}
-static jclass getObjectClass(JNIEnv *env, jobject o) { return (*env)->GetObjectClass(env, o); }
-static jobject newGlobalRef(JNIEnv *env, jobject o) { return (*env)->NewGlobalRef(env, o); }
-static void deleteLocalRef(JNIEnv *env, jobject o) { (*env)->DeleteLocalRef(env, o); }
-static jstring newString16(JNIEnv *env, const jchar *c, jsize len) { return (*env)->NewString(env, c, len); }
-static const char *getStringUTFChars(JNIEnv *env, jstring s) { return (*env)->GetStringUTFChars(env, s, NULL); }
-static void releaseStringUTFChars(JNIEnv *env, jstring s, const char *c) { (*env)->ReleaseStringUTFChars(env, s, c); }
-static jboolean exceptionCheck(JNIEnv *env) { return (*env)->ExceptionCheck(env); }
-static void exceptionDescribe(JNIEnv *env) { (*env)->ExceptionDescribe(env); }
-static void exceptionClear(JNIEnv *env) { (*env)->ExceptionClear(env); }
+#include "bridge.h"
 */
 import "C"
 
@@ -130,41 +89,11 @@ func initBridge(env *C.JNIEnv) error {
 	if ctx == noObject {
 		return errors.New("androidjni: no app context")
 	}
-	clsCtx := C.getObjectClass(env, ctx)
-	n0 := C.CString("getClassLoader")
-	s0 := C.CString("()Ljava/lang/ClassLoader;")
-	defer C.free(unsafe.Pointer(n0))
-	defer C.free(unsafe.Pointer(s0))
-	mLoader := C.getMethodID(env, clsCtx, n0, s0)
-	if mLoader == nil {
-		C.exceptionClear(env)
-		return errors.New("androidjni: no getClassLoader")
-	}
-	var none []jvalue
-	loader := C.callObjectA(env, ctx, mLoader, varArgs(none))
-	if loader == noObject {
-		C.exceptionClear(env)
-		return errors.New("androidjni: no class loader")
-	}
-	clsLoader := C.getObjectClass(env, loader)
-	n2 := C.CString("loadClass")
-	s2 := C.CString("(Ljava/lang/String;)Ljava/lang/Class;")
-	defer C.free(unsafe.Pointer(n2))
-	defer C.free(unsafe.Pointer(s2))
-	mLoad := C.getMethodID(env, clsLoader, n2, s2)
-	if mLoad == nil {
-		C.exceptionClear(env)
-		return errors.New("androidjni: no loadClass")
-	}
-	name := javaString(env, "com.whatst3t.wazzap.Wazzap")
-	defer C.deleteLocalRef(env, C.jobject(name))
-	cls := C.callObjectA(env, loader, mLoad, varArgs([]jvalue{jvalue(name)}))
-	if cls == noObject {
-		C.exceptionDescribe(env)
-		C.exceptionClear(env)
+	wazzapCls = loadClass(env, classLoader(env), mustString(env, "com.whatst3t.wazzap.Wazzap"))
+	if wazzapCls == noClass {
 		return errors.New("androidjni: the Wazzap class didn't load (is android-bridge.jar in the APK?)")
 	}
-	wazzapCls = C.jclass(C.newGlobalRef(env, cls))
+	_ = ctx
 	cnames := []struct {
 		id   *C.jmethodID
 		name string
@@ -190,6 +119,80 @@ func initBridge(env *C.JNIEnv) error {
 		return errors.New("androidjni: a method of Wazzap is missing")
 	}
 	return nil
+}
+
+// noClass is a C.jclass's zero value.
+var noClass C.jclass
+
+// classLoader returns the app context's class loader, which sees the
+// app's own classes (com.whatst3t.wazzap.*).
+func classLoader(env *C.JNIEnv) C.jobject {
+	ctx := C.jobject(app.AppContext())
+	if ctx == noObject {
+		return noObject
+	}
+	clsCtx := C.jobject(C.getObjectClass(env, ctx))
+	n := C.CString("getClassLoader")
+	s := C.CString("()Ljava/lang/ClassLoader;")
+	defer C.free(unsafe.Pointer(n))
+	defer C.free(unsafe.Pointer(s))
+	m := C.getMethodID(env, C.jclass(clsCtx), n, s)
+	if m == nil {
+		C.exceptionClear(env)
+		return noObject
+	}
+	var none []jvalue
+	loader := C.callObjectA(env, ctx, m, varArgs(none))
+	C.deleteLocalRef(env, clsCtx)
+	return loader
+}
+
+// loadClass loads one class through the loader, as a local ref, or a zero
+// jclass when it isn't there (the exception is described and cleared).
+func loadClass(env *C.JNIEnv, loader C.jobject, name C.jstring) C.jclass {
+	if loader == noObject {
+		C.exceptionClear(env)
+		return noClass
+	}
+	clsLoader := C.jobject(C.getObjectClass(env, loader))
+	n := C.CString("loadClass")
+	s := C.CString("(Ljava/lang/String;)Ljava/lang/Class;")
+	defer C.free(unsafe.Pointer(n))
+	defer C.free(unsafe.Pointer(s))
+	m := C.getMethodID(env, C.jclass(clsLoader), n, s)
+	C.deleteLocalRef(env, clsLoader)
+	if m == nil {
+		C.exceptionClear(env)
+		return noClass
+	}
+	cls := C.callObjectA(env, loader, m, varArgs([]jvalue{jvalue(name)}))
+	if cls == noObject {
+		C.exceptionDescribe(env)
+		C.exceptionClear(env)
+		return noClass
+	}
+	return C.jclass(cls)
+}
+
+// mustString makes a Java string whose local ref the caller deletes.
+func mustString(env *C.JNIEnv, str string) C.jstring { return javaString(env, str) }
+
+// noArray is a C.jobjectArray's zero value.
+var noArray C.jobjectArray
+
+// javaStringArray makes a Java String[] of ss.
+func javaStringArray(env *C.JNIEnv, ss []string) C.jobjectArray {
+	arr := C.newStringArray(env, C.jsize(len(ss)))
+	if arr == noArray {
+		C.exceptionClear(env)
+		return arr
+	}
+	for i, s := range ss {
+		j := javaString(env, s)
+		C.setStringArrayElement(env, arr, C.jsize(i), j)
+		C.deleteLocalRef(env, C.jobject(j))
+	}
+	return arr
 }
 
 // bridge initializes the bridge once.

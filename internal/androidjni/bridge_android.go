@@ -92,6 +92,13 @@ func SetView(v uintptr) {
 	}
 }
 
+// View returns the window's Android View, 0 before one arrived.
+func View() uintptr {
+	viewMu.Lock()
+	defer viewMu.Unlock()
+	return view
+}
+
 // RequestPermission asks for Android 13's POST_NOTIFICATIONS permission.
 func RequestPermission() error {
 	if err := bridge(); err != nil {

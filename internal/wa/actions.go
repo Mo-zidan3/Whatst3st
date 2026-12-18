@@ -7,9 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -1083,22 +1081,10 @@ func (b *Backend) saveMedia(m *model.Message) (path, problem string) {
 	return path, ""
 }
 
-// openFile opens a file with the system's default app for its type.
+// openFile opens a file with the system's default app for its type; the
+// per-system kind of it is openFileOS (openfile_other.go).
 func openFile(path string) error {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
-	case "darwin":
-		cmd = exec.Command("open", path)
-	default:
-		cmd = exec.Command("xdg-open", path)
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go cmd.Wait() // reap the process
-	return nil
+	return openFileOS(path)
 }
 
 // fileName picks a name for a saved attachment.

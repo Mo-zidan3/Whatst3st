@@ -68,7 +68,8 @@ func (u *UI) micClicked() bool {
 // recordProblem words why recording didn't start, for a toast.
 func recordProblem(err error) string {
 	s := err.Error()
-	if !errors.Is(err, recorder.ErrNoFFmpeg) && !errors.Is(err, recorder.ErrUnsupported) {
+	if !errors.Is(err, recorder.ErrNoFFmpeg) && !errors.Is(err, recorder.ErrUnsupported) &&
+		!errors.Is(err, recorder.ErrNoMic) {
 		s = "Couldn't record: " + s
 	}
 	s = strings.ToUpper(s[:1]) + s[1:]
