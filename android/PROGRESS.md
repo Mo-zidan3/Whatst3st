@@ -324,6 +324,73 @@ Verification: TestPairLogin (phone-size frames, form opens, the mock's
   QR toggle, nothing clipped (the first pass clipped; the narrow login
   was redesigned as a scrolling page after the vision check caught it).
 
+## Phase 6: foreground service and notifications (completed 2026-12-18 UTC)
+
+Java bridge (internal/androidjni): the pinned Gio exposes exactly the
+bridge points needed - app.JavaVM() (the JavaVM) and app.AppContext()
+(the Application context as a JNI object), both used by the new package.
+Java classes under internal/androidjni/java (built by
+android/scripts/build-java.sh with javac against
+platforms/android-35/android.jar, packed as android-bridge.jar beside
+the Go package - the pattern gogio expects, which picks the jar up and
+packs it into classes.dex):
+
+- WazzapService: the foreground service (manifest type dataSync), its
+  own quiet ongoing notification, START_STICKY, started and stopped by
+  the Go side. main() holds the process open after app.Main() returns
+  for as long as the service runs (holdForService).
+- Wazzap: static methods the Go side calls - startService, stopService,
+  notify (a message notification per chat with a Reply RemoteInput and
+  Mark as read actions, replaceable and cancelable), cancel,
+  requestPermission (POST_NOTIFICATIONS, API 33+, from the Activity),
+  requestIgnoreBatteryOptimizations.
+- WazzapReceiver: the notifications' buttons broadcast to it; it calls
+  the Go side's JNI exports (onReply/onMarkRead/onOpen) - all four
+  exports (plus WazzapService's nativeStopped) resolved by
+  System.loadLibrary("gio") since the app itself is libgio.so.
+
+The Go side (all //go:build android): the JNI layer (thread attach, the
+app's ClassLoader via the app context's getClassLoader - FindClass from
+a native thread only sees the boot loader - and the Wazzap class's
+method IDs), the high-level API (Start/Stop/Notify/Cancel/SetView/
+RequestPermission/RequestIgnoreBatteryOptimizations/WaitForServiceStop,
+events through SetHandler on the calling Java thread),
+internal/notify/notify_android.go implementing the notify package on it
+(slots into host.go's existing notify.Init path - no host changes), and
+cmd/wazzap's startKeepAlive/holdForService. The window's View (an
+Activity context) is handed to the bridge from ui/window_android.go's
+windowHandle, which already sees AndroidViewEvent; the first view asks
+for the notification permission. patch_manifest.py now also declares
+the receiver and REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
+
+gioui.org/x/notify was not used: it isn't pinned against this patched
+Gio (v0.10.3 + patches/gio.patch) and the port's rule is to read, not
+guess; own Java (pre-approved option) it is.
+
+Bridge proof (compile level, the strongest without a device):
+- classes.dex contains com/whatst3t/wazzap/{Wazzap,WazzapService,
+  WazzapReceiver} (strings on the APK's classes.dex).
+- libgio.so exports Java_com_whatst3t_wazzap_WazzapReceiver_onReply,
+  _onMarkRead, _onOpen and Java_com_whatst3t_wazzap_WazzapService_
+  nativeStopped (strings on the .so), matching the classes' native
+  declarations.
+- aapt on the patched APK: the receiver and service in the manifest,
+  POST_NOTIFICATIONS, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC,
+  REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, INTERNET; apksigner verify OK.
+
+Artifacts (download/, SHA-256 in logs/apk-sha256-p6.txt):
+- wazzap.apk 8d87435535830c3c1b84c77b7496b99641f1b420cda791bb945900834c22af3b
+- wazzap-demo.apk 57dc92a75ee09ad6ed7742529f6b16d5c363f9b357148b17832ce5ac295115cd
+
+Host regression: build, vet, gofmt, notices -check, full test suite 28
+ok 0 FAIL, windows build all pass; android/arm64 build + go vet ./...
+pass. (The suite and crossbuilds had to run staged and with -p=1: the
+root-owned 3.3 GB snapshot in /tmp leaves too little for Go's workdirs
+otherwise - every command and its real result is in the logs.)
+
+All Android-runtime behaviour here is compiled, unverified on device.
+
+
 
 
 

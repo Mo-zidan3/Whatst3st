@@ -17,6 +17,7 @@ PERMISSIONS = [
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
 ]
 
 # The service class itself is implemented in Phase 6 (Java glue, built by
@@ -27,6 +28,12 @@ PERMISSIONS = [
 SERVICE = (
     '<service android:name=".WazzapService" android:exported="false" '
     'android:foregroundServiceType="dataSync"/>'
+)
+
+# The notifications' buttons broadcast to this receiver (its class is in
+# internal/androidjni/android-bridge.jar).
+RECEIVER = (
+    '<receiver android:name=".WazzapReceiver" android:exported="false"/>'
 )
 
 def main() -> int:
@@ -46,10 +53,11 @@ def main() -> int:
         m = m[:idx] + f'\n    <uses-permission android:name="{p}"/>' + m[idx:]
         changed = True
 
-    # Insert the service as the last child of <application>.
+    # Insert the service and its receiver as the last children of
+    # <application>.
     if "WazzapService" not in m:
         m = m.replace(
-            "</application>", f"        {SERVICE}\n    </application>")
+            "</application>", f"        {SERVICE}\n        {RECEIVER}\n    </application>")
         changed = True
 
     if changed:

@@ -176,6 +176,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if !*demo {
+		// On Android the foreground service keeps the process, and so
+		// the backend, alive while the window is gone.
+		startKeepAlive()
+	}
 
 	if *headless {
 		// No window: Gio's main loop isn't needed.
@@ -191,6 +196,9 @@ func main() {
 		os.Exit(0)
 	}()
 	app.Main()
+	// On Android the foreground service outlives the window: main, and
+	// with it the process, waits for it to end.
+	holdForService()
 }
 
 // splitList splits a comma-separated flag.
