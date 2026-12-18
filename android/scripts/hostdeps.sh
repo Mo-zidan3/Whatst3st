@@ -26,14 +26,15 @@ grab() { # grab <deb-url> <file>
 DEB=http://deb.debian.org/debian/pool/main
 
 grab "$DEB/w/wayland/libwayland-dev_1.23.1-3_amd64.deb" libwayland-dev.deb
-grab "$DEB/libe/libegl/libegl-dev_1.7.0-1+b2_amd64.deb" libegl-dev.deb
-grab "$DEB/libx/libxkbcommon/libxkbcommon-dev_1.7.2-1_amd64.deb" libxkbcommon-dev.deb
-grab "$DEB/x/xcb/libxcb1-dev_1.17.0-2+b1_amd64.deb" libxcb1-dev.deb
-grab "$DEB/x/xcb/libxcb-shm-dev_1.17.0-2+b1_amd64.deb" libxcb-shm-dev.deb
+# libegl-dev is built from the libglvnd source package (pool libg/libglvnd):
+grab "$DEB/libg/libglvnd/libegl-dev_1.7.0-1+b2_amd64.deb" libegl-dev.deb
+grab "$DEB/libx/libxkbcommon/libxkbcommon-dev_1.7.0-2_amd64.deb" libxkbcommon-dev.deb
+grab "$DEB/libx/libxcb/libxcb1-dev_1.17.0-2+b1_amd64.deb" libxcb1-dev.deb
+grab "$DEB/libx/libxcb/libxcb-shm0-dev_1.17.0-2+b2_amd64.deb" libxcb-shm-dev.deb
 # libxkbcommon-x11 is built from the libxkbcommon source package:
-grab "$DEB/libx/libxkbcommon/libxkbcommon-x11-dev_1.7.2-1_amd64.deb" libxkbcommon-x11-dev.deb
-grab "$DEB/libx/libxcursor/libxcursor-dev_1.2.3-1+b3_amd64.deb" libxcursor-dev.deb
-grab "$DEB/libx/libxfixes/libxfixes-dev_1.6.0-2_amd64.deb" libxfixes-dev.deb
+grab "$DEB/libx/libxkbcommon/libxkbcommon-x11-dev_1.7.0-2_amd64.deb" libxkbcommon-x11-dev.deb
+grab "$DEB/libx/libxcursor/libxcursor-dev_1.2.3-1_amd64.deb" libxcursor-dev.deb
+grab "$DEB/libx/libxfixes/libxfixes-dev_6.0.0-2+b4_amd64.deb" libxfixes-dev.deb
 
 echo "== extracted into $OUT =="
 ls "$OUT/usr/lib/x86_64-linux-gnu/pkgconfig/" | grep -E 'egl|wayland|xkb|xcursor|xfixes' || true
