@@ -42,3 +42,25 @@ a JDK 21 (javac).
 
 See android/TESTING_ON_DEVICE.md, android/KNOWN_LIMITATIONS.md, and
 android/PROGRESS.md (the full work log).
+
+## Phone screenshots
+
+android/screens/ holds the single-pane mobile layout as rendered by the
+headless renderer (cmd/screenshot -phone; 360x800 and 412x915, light and
+dark):
+
+- [phone-360x800-list-light](screens/phone-360x800-list-light.png) /
+  [dark](screens/phone-360x800-list-dark.png) — the chat list
+- [phone-360x800-chat-light](screens/phone-360x800-chat-light.png) /
+  [dark](screens/phone-360x800-chat-dark.png) — a chat
+- [phone-360x800-arabic-dark](screens/phone-360x800-arabic-dark.png) —
+  Arabic text, right-anchored by the RTL fix
+- [phone-360x800-login-dark](screens/phone-360x800-login-dark.png),
+  [phone-360x800-pair-dark](screens/phone-360x800-pair-dark.png) — the
+  QR and phone-number pairing logins
+- 412x915: [list](screens/phone-412x915-list-light.png),
+  [chat](screens/phone-412x915-chat-light.png) light/dark
+
+These are host-rendered previews of the layout, not device
+screenshots; regenerate with
+`go run ./cmd/screenshot -phone -out <dir> -scale 2`.
