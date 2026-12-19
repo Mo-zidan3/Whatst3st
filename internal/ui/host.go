@@ -77,6 +77,9 @@ type Options struct {
 	// KlipyKey is the build's KLIPY app key for GIF search (gifs.go), or
 	// "" when users must enter their own.
 	KlipyKey string
+	// StartupNotice is shown once the UI's first frame is up: the
+	// Android port's last-crash report.
+	StartupNotice string
 	// StallLog is the file that gets what held the UI goroutine whenever
 	// something does for seconds (stall.go), or "" for none.
 	StallLog string
@@ -346,7 +349,10 @@ type host struct {
 	leaveTo string
 	// notice is shown in the next UI (a toast after switching accounts).
 	notice string
-	upd    updater
+	// startupNotice is shown once the UI starts: the Android port's
+	// last-crash report (SetStartupNotice).
+	startupNotice string
+	upd           updater
 	// later are a background account's notification actions (Reply, Mark
 	// as read) that wait for it to come online, once it opened for them.
 	later []notify.Activation
@@ -710,6 +716,13 @@ func (h *host) newUI() {
 	if h.notice != "" {
 		h.queue = append(h.queue, model.NoticeEvent{Text: h.notice})
 		h.notice = ""
+	}
+	if h.startupNotice == "" && h.o.StartupNotice != "" {
+		h.startupNotice = h.o.StartupNotice
+	}
+	if h.startupNotice != "" {
+		h.queue = append(h.queue, model.NoticeEvent{Text: h.startupNotice})
+		h.startupNotice = ""
 	}
 	u.Start(h.win.Invalidate)
 	if h.openChat != "" {

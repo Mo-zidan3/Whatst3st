@@ -423,6 +423,8 @@ type UI struct {
 		composerFrom  int // the caret where a press in composerArea started
 		composerPress bool
 	}
+	// startupNotice is shown when the UI starts (SetStartupNotice).
+	startupNotice string
 }
 
 // timeNow is the time new UIs read; tests pin it to the mock's (main_test.go).
@@ -708,6 +710,12 @@ func (u *UI) Escape() { u.escape() }
 
 // SetConn overrides the connection state (used for screenshots).
 func (u *UI) SetConn(e model.ConnEvent) { u.conn = e }
+
+// SetStartupNotice shows a notice once the UI's first frame is up: the
+// Android port shows the last crash's report with it.
+func (u *UI) SetStartupNotice(text string) {
+	u.startupNotice = text
+}
 
 // Select opens the chat at index i of the chat list (-1 closes it).
 func (u *UI) Select(i int) {

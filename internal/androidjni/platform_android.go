@@ -311,20 +311,25 @@ var (
 	platformErr  error
 
 	// WazzapPlatform's method IDs (com.whatst3t.wazzap.WazzapPlatform).
-	platformCls C.jclass
-	mPick       C.jmethodID // pickFiles(Activity, String, boolean, String[])V
-	mClip       C.jmethodID // readClip()V
-	sClipImage  C.jmethodID // clipImage()Ljava/lang/String;
-	mOpenLink   C.jmethodID // openLink(Context, String)V
-	mOpenFile   C.jmethodID // openFile(Context, String)V
-	mCapture    C.jmethodID // blockCapture(View, boolean)V
-	mPlay       C.jmethodID // play(String, float, float, float)V
-	mPause      C.jmethodID // setPaused(boolean)V
-	mStopPlay   C.jmethodID // stopPlay()V
-	mRecord     C.jmethodID // startRecord(String)Ljava/lang/String;
-	mStopRecord C.jmethodID // stopRecord()Ljava/lang/String;
-	sAmplitude  C.jmethodID // recordAmplitude()I
-	sRecordOK   C.jmethodID // recordSupported()I
+	platformCls   C.jclass
+	mPick         C.jmethodID // pickFiles(Activity, String, boolean, String[])V
+	mClip         C.jmethodID // readClip()V
+	sClipImage    C.jmethodID // clipImage()Ljava/lang/String;
+	mOpenLink     C.jmethodID // openLink(Context, String)V
+	mOpenFile     C.jmethodID // openFile(Context, String)V
+	mCapture      C.jmethodID // blockCapture(View, boolean)V
+	mPlay         C.jmethodID // play(String, float, float, float)V
+	mPause        C.jmethodID // setPaused(boolean)V
+	mStopPlay     C.jmethodID // stopPlay()V
+	mRecord       C.jmethodID // startRecord(String)Ljava/lang/String;
+	mStopRecord   C.jmethodID // stopRecord()Ljava/lang/String;
+	sAmplitude    C.jmethodID // recordAmplitude()I
+	sRecordOK     C.jmethodID // recordSupported()I
+	sCrashLog     C.jmethodID // crashLogPath()Ljava/lang/String;
+	mInstallCrash C.jmethodID // installCrashHandler()V
+	mBoot         C.jmethodID // boot(String)V
+	sLastCrash    C.jmethodID // lastCrash()Ljava/lang/String;
+	mClearCrash   C.jmethodID // clearCrash()V
 )
 
 // initPlatform looks the WazzapPlatform class up (through the app's class
@@ -372,6 +377,11 @@ func initPlatform(env *C.JNIEnv) error {
 		{&mStopRecord, "stopRecord", "()Ljava/lang/String;"},
 		{&sAmplitude, "recordAmplitude", "()I"},
 		{&sRecordOK, "recordSupported", "()I"},
+		{&sCrashLog, "crashLogPath", "()Ljava/lang/String;"},
+		{&mInstallCrash, "installCrashHandler", "()V"},
+		{&mBoot, "boot", "(Ljava/lang/String;)V"},
+		{&sLastCrash, "lastCrash", "()Ljava/lang/String;"},
+		{&mClearCrash, "clearCrash", "()V"},
 	}
 	for _, m := range ids {
 		n := C.CString(m.name)
@@ -380,7 +390,7 @@ func initPlatform(env *C.JNIEnv) error {
 		C.free(unsafe.Pointer(n))
 		C.free(unsafe.Pointer(s))
 	}
-	for _, id := range []C.jmethodID{mPick, mClip, sClipImage, mOpenLink, mOpenFile, mCapture, mPlay, mPause, mStopPlay, mRecord, mStopRecord, sAmplitude, sRecordOK} {
+	for _, id := range []C.jmethodID{mPick, mClip, sClipImage, mOpenLink, mOpenFile, mCapture, mPlay, mPause, mStopPlay, mRecord, mStopRecord, sAmplitude, sRecordOK, sCrashLog, mInstallCrash, mBoot, sLastCrash, mClearCrash} {
 		if id == nil {
 			C.exceptionDescribe(env)
 			C.exceptionClear(env)
@@ -418,3 +428,56 @@ func platform(f func(env *C.JNIEnv) error) error {
 
 // f2j is a Go float64 as a jfloat's bits in the jvalue union.
 func f2j(f float64) jvalue { return jvalue(math.Float32bits(float32(f))) }
+
+// CrashLogPath returns <externalFilesDir>/crash.log, "" when none.
+func CrashLogPath() string { return platformCtxString(sCrashLog) }
+
+// InstallCrashHandler sets the Java side's uncaught-exception handler
+// (WazzapCrash): every Java crash lands in crash.log.
+func InstallCrashHandler() error {
+	return platform(func(env *C.JNIEnv) error {
+		C.callStaticVoidA(env, platformCls, mInstallCrash, varArgs(nil))
+		return javaErr(env)
+	})
+}
+
+// Boot logs a startup stage: Log.i "WazzapBoot" and the same line in
+// crash.log, the timeline a crash needs.
+func Boot(stage string) error {
+	return platform(func(env *C.JNIEnv) error {
+		s := javaString(env, stage)
+		defer C.deleteLocalRef(env, C.jobject(s))
+		args := []jvalue{jarg(C.jobject(s))}
+		C.callStaticVoidA(env, platformCls, mBoot, varArgs(args))
+		return javaErr(env)
+	})
+}
+
+// LastCrash returns the last crash's text (the Java side's log), "" when none.
+func LastCrash() string { return platformCtxString(sLastCrash) }
+
+// ClearCrash forgets the crash log once the app showed it.
+func ClearCrash() error {
+	return platform(func(env *C.JNIEnv) error {
+		C.callStaticVoidA(env, platformCls, mClearCrash, varArgs(nil))
+		return javaErr(env)
+	})
+}
+
+// platformCtxString calls a static ()Ljava/lang/String; method.
+func platformCtxString(m C.jmethodID) string {
+	var out string
+	platform(func(env *C.JNIEnv) error {
+		r := C.callStaticObjectA(env, platformCls, m, varArgs(nil))
+		if C.exceptionCheck(env) == 1 {
+			C.exceptionClear(env)
+			return nil
+		}
+		if r != noObject {
+			out = goString(env, C.jstring(r))
+			C.deleteLocalRef(env, C.jobject(r))
+		}
+		return nil
+	})
+	return out
+}

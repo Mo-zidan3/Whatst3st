@@ -501,3 +501,46 @@ pairing login/service/notifications/file picking/voice notes at compile
 level with honest statuses, all commits pushed to android-port.
 
 Everything Android-runtime remains compiled, unverified on device.
+
+## Launch-crash audit + crash diagnostics (2026-12-19 UTC)
+
+The owner installed both APKs on a real device; both crash at open.
+Audit of everything that runs before the first frame (code reading +
+decompiling the built APK with aapt/dexdump/nm):
+
+Verified in the APK: all 7 bridge classes + 9 Gio classes in
+classes.dex; jar merged by gogio's extraJars (d8 --min-api 26);
+libgio.so exports 39 JNI symbols incl. Java_org_gioui_Gio_runGoMain
+and Java_com_whatst3t_wazzap_Wazzap_goResult0; manifest: minSdk 26,
+targetSdk 35, INTERNET + the 4 patched permissions, service/receiver
+declared with the right attributes, Theme.GioApp resolves, 16 KB-page
+LOAD alignment, resources.arsc stored, icons present; normal APK has
+no -demo, demo APK does.
+
+Suspects (ranked): (1) a native crash before any Java handler existed
+was INVISIBLE — the default UncaughtExceptionHandler only logs Java
+throws, and a Go-runtime abort (SIGABRT) leaves no report without
+adb; "immediate crash on open, both APKs" fits a native abort in
+startup (record_android's init() calls into androidjni before the JVM
+exists, which withEnv rejects cleanly, but SetCrashOutput was never
+installed and any other early fatal would vanish). (2) d8's
+--min-api 26 desugaring of our jar is fine (compiled -source 8). (3)
+WazzapPlatform's methods are only resolved when first called — class
+load is safe on API 26. (4) FGS start happens inside main (app is
+foreground; dataSync type matches its permission).
+
+Response: WazzapCrash.java (Java UncaughtExceptionHandler appending
+every uncaught throw + boot timeline to <externalFilesDir>/crash.log),
+internal/wadebug (runtime/debug.SetCrashOutput appending the Go
+runtime's own crash reports to the same file, installed in init()),
+boot stages logged with Log.i tag "WazzapBoot" at every startup step
+(main entered → flags/data dir → account opened → UI starting), and
+the next launch shows the last crash report as a startup notice
+(ui.Options.StartupNotice). Still cannot be verified here: no device.
+What I could NOT rule out without a device log: a Go panic/abort in
+wa.Open (SQLite, certificates), GL/Vulkan surface init in
+GioActivity's first frame, or anything past runGoMain — the crash log
+now catches all of these.
+
+Regression: host build/vet/gofmt/notices/windows OK, android arm64
+full-module build OK, full test suite 28 ok / 0 FAIL.

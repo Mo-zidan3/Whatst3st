@@ -578,6 +578,32 @@ public class WazzapPlatform {
         }
     }
 
+    /** crashLogPath: <externalFilesDir>/crash.log, for the Go side
+     * (internal/wadebug) to append its runtime crashes to. "" when none. */
+    public static String crashLogPath() {
+        return WazzapCrash.crashLogPath(appContext());
+    }
+
+    /** installCrashHandler sets WazzapCrash's uncaught handler. */
+    public static void installCrashHandler() {
+        WazzapCrash.install(appContext());
+    }
+
+    /** boot logs a startup stage (Log.i WazzapBoot + crash.log). */
+    public static void boot(String stage) {
+        WazzapCrash.boot(stage);
+    }
+
+    /** lastCrash returns the last crash's text, or null. */
+    public static String lastCrash() {
+        return WazzapCrash.lastCrash(appContext());
+    }
+
+    /** clearCrash forgets the crash log. */
+    public static void clearCrash() {
+        WazzapCrash.clear(appContext());
+    }
+
     /** Reports whether this device can record voice notes: OGG needs API 29. */
     public static int recordSupported() {
         return Build.VERSION.SDK_INT >= 29 ? 1 : 0;

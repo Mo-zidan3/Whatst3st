@@ -57,6 +57,8 @@ func main() {
 		"(default $WAZZAP_TOKEN, or the one made before)")
 	phone := flag.String("phone", "", "headless: link with a pairing code for this phone number (with its country code) instead of the QR code")
 	flag.Parse()
+	bootAndroid("main entered")
+	defer clearLastCrash() // the crash log has been shown (or none was there)
 	if *headless {
 		headlessConsole()
 	}
@@ -108,6 +110,11 @@ func main() {
 		update.Cleanup(exe)
 	}
 
+	bootAndroid("flags parsed, data dir: " + *dataDir)
+	// The platform's crash handler: every Java crash and the Go runtime's
+	// own fatal reports land in <externalFilesDir>/crash.log.
+	installCrashHandler()
+
 	// Each linked account has a data directory of its own (see accounts);
 	// the open one's backend runs.
 	root := *dataDir
@@ -141,6 +148,9 @@ func main() {
 		Version:       version,
 		KlipyKey:      klipyKey,
 		Link:          link,
+		// The last crash's report (the Android port's crash log), shown
+		// once the UI is up.
+		StartupNotice: lastCrashNotice(),
 	}
 	if *headless {
 		opts.Headless = &ui.Headless{
@@ -172,10 +182,12 @@ func main() {
 			desktop.RegisterLinks(opts.Relaunch)
 		}
 	}
+	bootAndroid("opening the account")
 	backend, err := open(list.Path(list.Active))
 	if err != nil {
 		log.Fatal(err)
 	}
+	bootAndroid("account opened")
 	if !*demo {
 		// On Android the foreground service keeps the process, and so
 		// the backend, alive while the window is gone.
@@ -184,11 +196,13 @@ func main() {
 
 	if *headless {
 		// No window: Gio's main loop isn't needed.
+		bootAndroid("headless UI starting")
 		if err := ui.Run(backend, opts); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
+	bootAndroid("starting the UI")
 	go func() {
 		if err := ui.Run(backend, opts); err != nil {
 			log.Fatal(err)
